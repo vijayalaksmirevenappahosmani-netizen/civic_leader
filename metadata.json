@@ -1,0 +1,6 @@
+{
+  "name": "Civic Ledger",
+  "description": "Local government suggestion box and public works docket where residents submit proposals, endorse neighborhood priorities, and track official municipal responses.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

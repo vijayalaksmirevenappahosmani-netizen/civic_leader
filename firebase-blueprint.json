@@ -1,0 +1,347 @@
+{
+  "entities": {
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Private resident contact preferences and neighborhood registration isolated from public civic records.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "preferredNeighborhood": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "emailUpdatesEnabled": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "emailUpdatesEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserEndorsedRef": {
+      "title": "UserEndorsedRef",
+      "description": "Index document recording a resident's endorsement of a suggestion for single-query lookup.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "suggestionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "suggestionId",
+        "createdAt"
+      ]
+    },
+    "Suggestion": {
+      "title": "Suggestion",
+      "description": "A local government civic suggestion submitted by a resident for municipal review and public endorsement.",
+      "type": "object",
+      "properties": {
+        "referenceCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 24,
+          "pattern": "^(CC|KA)-[0-9]{4}-[A-Z0-9]{4,8}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "minLength": 15,
+          "maxLength": 2000
+        },
+        "department": {
+          "type": "string",
+          "enum": [
+            "Transportation & Streets",
+            "Parks & Open Space",
+            "Public Safety",
+            "Housing & Zoning",
+            "Sanitation & Utilities",
+            "Civic Services"
+          ]
+        },
+        "neighborhood": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "locationDetail": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "impactScope": {
+          "type": "string",
+          "enum": [
+            "Neighborhood",
+            "District",
+            "Citywide"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Submitted",
+            "Under Review",
+            "Planned",
+            "In Progress",
+            "Completed",
+            "Declined"
+          ]
+        },
+        "visibility": {
+          "type": "string",
+          "enum": [
+            "public",
+            "private"
+          ]
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorDisplayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "endorsementCount": {
+          "type": "integer"
+        },
+        "commentCount": {
+          "type": "integer"
+        },
+        "officialResponse": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "officialResponderName": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "officialRespondedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "referenceCode",
+        "title",
+        "description",
+        "department",
+        "neighborhood",
+        "impactScope",
+        "status",
+        "visibility",
+        "authorId",
+        "authorDisplayName",
+        "endorsementCount",
+        "commentCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Endorsement": {
+      "title": "Endorsement",
+      "description": "Atomic 1-person-1-vote endorsement record linked to a public suggestion.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "suggestionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "suggestionId",
+        "createdAt"
+      ]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Public discussion and official staff notes attached to a civic suggestion.",
+      "type": "object",
+      "properties": {
+        "suggestionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "parentVisibility": {
+          "type": "string",
+          "enum": [
+            "public",
+            "private"
+          ]
+        },
+        "parentAuthorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "authorRole": {
+          "type": "string",
+          "enum": [
+            "citizen",
+            "staff"
+          ]
+        },
+        "body": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 600
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "suggestionId",
+        "parentVisibility",
+        "parentAuthorId",
+        "authorId",
+        "authorName",
+        "authorRole",
+        "body",
+        "createdAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized municipal staff record granting triage and official response privileges.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "department": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "roleTitle": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "roleTitle",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/private/profile": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "Private resident preferences and verified contact email isolated from public civic documents."
+    },
+    "/users/{userId}/endorsed/{suggestionId}": {
+      "schema": { "$ref": "#/entities/UserEndorsedRef" },
+      "description": "Resident-scoped endorsement index synchronized atomically with suggestion endorsements."
+    },
+    "/suggestions/{suggestionId}": {
+      "schema": { "$ref": "#/entities/Suggestion" },
+      "description": "Civic suggestion docket items submitted by residents and triaged by municipal staff."
+    },
+    "/suggestions/{suggestionId}/endorsements/{userId}": {
+      "schema": { "$ref": "#/entities/Endorsement" },
+      "description": "Per-resident endorsement document paired atomically with suggestion endorsementCount."
+    },
+    "/suggestions/{suggestionId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "Public discussion and official staff notes attached to a civic suggestion."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Municipal staff registry for role-based access control."
+    }
+  }
+}

@@ -1,0 +1,437 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Health check document used by startup testConnection()
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Helpers
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == "vijayalaksmirevenappahosmani@gmail.com"
+      );
+    }
+
+    function isAllowedDepartment(dept) {
+      return dept in [
+        'Transportation & Streets',
+        'Parks & Open Space',
+        'Public Safety',
+        'Housing & Zoning',
+        'Sanitation & Utilities',
+        'Civic Services'
+      ];
+    }
+
+    function isAllowedImpactScope(scope) {
+      return scope in ['Neighborhood', 'District', 'Citywide'];
+    }
+
+    function isAllowedStatus(status) {
+      return status in [
+        'Submitted',
+        'Under Review',
+        'Planned',
+        'In Progress',
+        'Completed',
+        'Declined'
+      ];
+    }
+
+    function isTerminalStatus(status) {
+      return status in ['Completed', 'Declined'];
+    }
+
+    function isValidSuggestion(data) {
+      let allowedKeys = [
+        'referenceCode',
+        'title',
+        'description',
+        'department',
+        'neighborhood',
+        'locationDetail',
+        'impactScope',
+        'status',
+        'visibility',
+        'authorId',
+        'authorDisplayName',
+        'endorsementCount',
+        'commentCount',
+        'officialResponse',
+        'officialResponderName',
+        'officialRespondedAt',
+        'createdAt',
+        'updatedAt'
+      ];
+      let requiredKeys = [
+        'referenceCode',
+        'title',
+        'description',
+        'department',
+        'neighborhood',
+        'impactScope',
+        'status',
+        'visibility',
+        'authorId',
+        'authorDisplayName',
+        'endorsementCount',
+        'commentCount',
+        'createdAt',
+        'updatedAt'
+      ];
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        data.referenceCode is string &&
+        data.referenceCode.size() >= 4 &&
+        data.referenceCode.size() <= 24 &&
+        data.referenceCode.matches('^(CC|KA)-[0-9]{4}-[A-Z0-9]{4,8}$') &&
+        data.title is string &&
+        data.title.size() >= 6 &&
+        data.title.size() <= 120 &&
+        data.description is string &&
+        data.description.size() >= 15 &&
+        data.description.size() <= 2000 &&
+        data.department is string &&
+        isAllowedDepartment(data.department) &&
+        data.neighborhood is string &&
+        data.neighborhood.size() >= 2 &&
+        data.neighborhood.size() <= 60 &&
+        (!('locationDetail' in data) || (data.locationDetail is string && data.locationDetail.size() <= 140)) &&
+        data.impactScope is string &&
+        isAllowedImpactScope(data.impactScope) &&
+        data.status is string &&
+        isAllowedStatus(data.status) &&
+        data.visibility in ['public', 'private'] &&
+        isValidId(data.authorId) &&
+        data.authorDisplayName is string &&
+        data.authorDisplayName.size() >= 1 &&
+        data.authorDisplayName.size() <= 60 &&
+        data.endorsementCount is int &&
+        data.endorsementCount >= 0 &&
+        data.commentCount is int &&
+        data.commentCount >= 0 &&
+        (!('officialResponse' in data) || (data.officialResponse is string && data.officialResponse.size() <= 1500)) &&
+        (!('officialResponderName' in data) || (data.officialResponderName is string && data.officialResponderName.size() <= 60)) &&
+        (!('officialRespondedAt' in data) || data.officialRespondedAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateProfile(data, userId) {
+      let requiredKeys = ['uid', 'email', 'displayName', 'emailUpdatesEnabled', 'createdAt', 'updatedAt'];
+      let allowedKeys = ['uid', 'email', 'displayName', 'preferredNeighborhood', 'emailUpdatesEnabled', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        data.uid == userId &&
+        data.email is string &&
+        data.email.size() >= 3 &&
+        data.email.size() <= 160 &&
+        data.displayName is string &&
+        data.displayName.size() >= 1 &&
+        data.displayName.size() <= 60 &&
+        (!('preferredNeighborhood' in data) || (data.preferredNeighborhood is string && data.preferredNeighborhood.size() <= 60)) &&
+        data.emailUpdatesEnabled is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEndorsement(data, suggestionId, userId) {
+      return data.keys().hasAll(['userId', 'suggestionId', 'createdAt']) &&
+        data.keys().hasOnly(['userId', 'suggestionId', 'createdAt']) &&
+        data.userId == userId &&
+        data.suggestionId == suggestionId &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidComment(data, suggestionId) {
+      let keys = ['suggestionId', 'parentVisibility', 'parentAuthorId', 'authorId', 'authorName', 'authorRole', 'body', 'createdAt'];
+      return data.keys().hasAll(keys) &&
+        data.keys().hasOnly(keys) &&
+        data.suggestionId == suggestionId &&
+        data.parentVisibility in ['public', 'private'] &&
+        isValidId(data.parentAuthorId) &&
+        isValidId(data.authorId) &&
+        data.authorName is string &&
+        data.authorName.size() >= 1 &&
+        data.authorName.size() <= 60 &&
+        data.authorRole in ['citizen', 'staff'] &&
+        data.body is string &&
+        data.body.size() >= 2 &&
+        data.body.size() <= 600 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAdminRecord(data, adminUid) {
+      return data.keys().hasAll(['uid', 'roleTitle', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'department', 'roleTitle', 'createdAt']) &&
+        data.uid == adminUid &&
+        data.roleTitle is string &&
+        data.roleTitle.size() >= 2 &&
+        data.roleTitle.size() <= 80 &&
+        (!('department' in data) || (data.department is string && data.department.size() <= 80)) &&
+        data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // /admins/{adminUid}
+    // -------------------------------------------------------------------------
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isVerified() && request.auth.token.email == "vijayalaksmirevenappahosmani@gmail.com";
+      allow create: if isValidId(adminUid) && isAdmin() && isValidAdminRecord(incoming(), adminUid) && incoming().createdAt == request.time;
+      allow update: if isValidId(adminUid) && isAdmin() && isValidAdminRecord(incoming(), adminUid) && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(adminUid) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /users/{userId}/private/profile & /users/{userId}/endorsed/{suggestionId}
+    // -------------------------------------------------------------------------
+    match /users/{userId}/private/profile {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidPrivateProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidPrivateProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'preferredNeighborhood', 'emailUpdatesEnabled', 'updatedAt']);
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    match /users/{userId}/endorsed/{suggestionId} {
+      allow get: if isValidId(userId) && isValidId(suggestionId) && isOwner(userId);
+      allow list: if isValidId(userId) && isOwner(userId) && existing().userId == request.auth.uid;
+      allow create: if isValidId(userId) &&
+        isValidId(suggestionId) &&
+        isOwner(userId) &&
+        isValidEndorsement(incoming(), suggestionId, userId) &&
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/suggestions/$(suggestionId)/endorsements/$(userId));
+      allow delete: if isValidId(userId) &&
+        isValidId(suggestionId) &&
+        isOwner(userId) &&
+        !existsAfter(/databases/$(database)/documents/suggestions/$(suggestionId)/endorsements/$(userId));
+    }
+
+    // -------------------------------------------------------------------------
+    // /suggestions/{suggestionId}
+    // -------------------------------------------------------------------------
+    match /suggestions/{suggestionId} {
+      allow get: if isValidId(suggestionId) && (
+        existing().visibility == 'public' ||
+        (isVerified() && existing().authorId == request.auth.uid) ||
+        isAdmin()
+      );
+
+      allow list: if (
+        existing().visibility == 'public' ||
+        (isVerified() && existing().authorId == request.auth.uid) ||
+        (isVerified() && request.auth.token.email == "vijayalaksmirevenappahosmani@gmail.com")
+      );
+
+      allow create: if isValidId(suggestionId) &&
+        isVerified() &&
+        isValidSuggestion(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().status == 'Submitted' &&
+        incoming().endorsementCount == 0 &&
+        incoming().commentCount == 0 &&
+        !('officialResponse' in incoming()) &&
+        !('officialResponderName' in incoming()) &&
+        !('officialRespondedAt' in incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(suggestionId) &&
+        isVerified() &&
+        isValidSuggestion(incoming()) &&
+        incoming().authorId == existing().authorId &&
+        incoming().referenceCode == existing().referenceCode &&
+        incoming().visibility == existing().visibility &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Tier 1: Municipal Staff / Admin triage and official response
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'department',
+              'impactScope',
+              'officialResponse',
+              'officialResponderName',
+              'officialRespondedAt',
+              'updatedAt'
+            ])
+          ) ||
+          // Tier 2A: Author editing their own suggestion while still Submitted
+          (
+            existing().authorId == request.auth.uid &&
+            existing().status == 'Submitted' &&
+            incoming().status == existing().status &&
+            incoming().endorsementCount == existing().endorsementCount &&
+            incoming().commentCount == existing().commentCount &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title',
+              'description',
+              'department',
+              'neighborhood',
+              'locationDetail',
+              'impactScope',
+              'updatedAt'
+            ])
+          ) ||
+          // Tier 2B: Atomic Endorse / Un-endorse action on public non-terminal suggestion
+          (
+            existing().visibility == 'public' &&
+            !isTerminalStatus(existing().status) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['endorsementCount', 'updatedAt']) &&
+            (
+              (
+                incoming().endorsementCount == existing().endorsementCount + 1 &&
+                !exists(/databases/$(database)/documents/suggestions/$(suggestionId)/endorsements/$(request.auth.uid)) &&
+                existsAfter(/databases/$(database)/documents/suggestions/$(suggestionId)/endorsements/$(request.auth.uid)) &&
+                existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/endorsed/$(suggestionId))
+              ) ||
+              (
+                incoming().endorsementCount == existing().endorsementCount - 1 &&
+                exists(/databases/$(database)/documents/suggestions/$(suggestionId)/endorsements/$(request.auth.uid)) &&
+                !existsAfter(/databases/$(database)/documents/suggestions/$(suggestionId)/endorsements/$(request.auth.uid)) &&
+                !existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/endorsed/$(suggestionId))
+              )
+            )
+          ) ||
+          // Tier 2C: Atomic Comment Count increment on accessible suggestion
+          (
+            (existing().visibility == 'public' || existing().authorId == request.auth.uid || isAdmin()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['commentCount', 'updatedAt']) &&
+            incoming().commentCount == existing().commentCount + 1
+          )
+        );
+
+      allow delete: if isValidId(suggestionId) && (
+        isAdmin() ||
+        (isVerified() && existing().authorId == request.auth.uid && existing().status == 'Submitted')
+      );
+
+      // -----------------------------------------------------------------------
+      // /suggestions/{suggestionId}/endorsements/{userId}
+      // -----------------------------------------------------------------------
+      match /endorsements/{userId} {
+        function parentSuggestion() {
+          return get(/databases/$(database)/documents/suggestions/$(suggestionId)).data;
+        }
+
+        function parentSuggestionAfter() {
+          return getAfter(/databases/$(database)/documents/suggestions/$(suggestionId)).data;
+        }
+
+        allow get: if isValidId(suggestionId) && isValidId(userId) && isOwner(userId);
+
+        allow create: if isValidId(suggestionId) &&
+          isValidId(userId) &&
+          isOwner(userId) &&
+          isValidEndorsement(incoming(), suggestionId, userId) &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/suggestions/$(suggestionId)) &&
+          parentSuggestion().visibility == 'public' &&
+          !isTerminalStatus(parentSuggestion().status) &&
+          parentSuggestionAfter().endorsementCount == parentSuggestion().endorsementCount + 1 &&
+          existsAfter(/databases/$(database)/documents/users/$(userId)/endorsed/$(suggestionId));
+
+        allow delete: if isValidId(suggestionId) &&
+          isValidId(userId) &&
+          isOwner(userId) &&
+          exists(/databases/$(database)/documents/suggestions/$(suggestionId)) &&
+          !isTerminalStatus(parentSuggestion().status) &&
+          parentSuggestionAfter().endorsementCount == parentSuggestion().endorsementCount - 1 &&
+          !existsAfter(/databases/$(database)/documents/users/$(userId)/endorsed/$(suggestionId));
+      }
+
+      // -----------------------------------------------------------------------
+      // /suggestions/{suggestionId}/comments/{commentId}
+      // -----------------------------------------------------------------------
+      match /comments/{commentId} {
+        function parentSuggestion() {
+          return get(/databases/$(database)/documents/suggestions/$(suggestionId)).data;
+        }
+
+        function parentSuggestionAfter() {
+          return getAfter(/databases/$(database)/documents/suggestions/$(suggestionId)).data;
+        }
+
+        allow get: if isValidId(suggestionId) && isValidId(commentId) && (
+          existing().parentVisibility == 'public' ||
+          (isVerified() && existing().parentAuthorId == request.auth.uid) ||
+          isAdmin()
+        );
+
+        allow list: if isValidId(suggestionId) && (
+          existing().parentVisibility == 'public' ||
+          (isVerified() && existing().parentAuthorId == request.auth.uid) ||
+          (isVerified() && request.auth.token.email == "vijayalaksmirevenappahosmani@gmail.com")
+        );
+
+        allow create: if isValidId(suggestionId) &&
+          isValidId(commentId) &&
+          isVerified() &&
+          isValidComment(incoming(), suggestionId) &&
+          incoming().authorId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          (incoming().authorRole == 'citizen' || (incoming().authorRole == 'staff' && isAdmin())) &&
+          exists(/databases/$(database)/documents/suggestions/$(suggestionId)) &&
+          incoming().parentVisibility == parentSuggestion().visibility &&
+          incoming().parentAuthorId == parentSuggestion().authorId &&
+          (
+            parentSuggestion().visibility == 'public' ||
+            parentSuggestion().authorId == request.auth.uid ||
+            isAdmin()
+          ) &&
+          parentSuggestionAfter().commentCount == parentSuggestion().commentCount + 1;
+
+        allow delete: if isValidId(suggestionId) && isValidId(commentId) && (
+          isAdmin() ||
+          (isVerified() && existing().authorId == request.auth.uid)
+        );
+      }
+    }
+  }
+}
